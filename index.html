@@ -1,1 +1,415 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deriv Scalper</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      background: #0F1419; 
+      color: #E8E8E8; 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+      padding: 16px;
+      padding-bottom: 80px;
+    }
+    h1 { font-size: 24px; margin: 16px 0; }
+    h2 { font-size: 18px; margin: 12px 0; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 16px; margin: 12px 0; }
+    .header-card { background: linear-gradient(to bottom, #0F1419, #1e293b); }
+    input, button { 
+      width: 100%; 
+      padding: 12px; 
+      margin: 8px 0;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      background: #334155;
+      color: #fff;
+      font-size: 16px;
+    }
+    button { 
+      background: #0891b2; 
+      border: none;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    button:hover { background: #06b6d4; }
+    button.stop { background: #dc2626; }
+    button.stop:hover { background: #b91c1c; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat { background: #0f172a; padding: 12px; border-radius: 6px; text-align: center; }
+    .stat-label { color: #94a3b8; font-size: 12px; }
+    .stat-value { color: #06b6d4; font-size: 18px; font-weight: bold; }
+    .green { color: #10b981; }
+    .red { color: #ef4444; }
+    .amber { color: #f59e0b; }
+    .indicator-bar { 
+      background: #0f172a; 
+      height: 6px; 
+      border-radius: 3px; 
+      margin: 8px 0;
+      overflow: hidden;
+    }
+    .indicator-fill { 
+      height: 100%; 
+      background: #06b6d4; 
+      transition: width 0.3s;
+    }
+    .trade-item { 
+      background: #0f172a; 
+      padding: 8px; 
+      border-radius: 4px;
+      margin: 4px 0;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .status-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #0f172a;
+      border-top: 1px solid #334155;
+      padding: 8px;
+      text-align: center;
+      font-size: 12px;
+      color: #64748b;
+    }
+    .connected { color: #10b981; }
+    .disconnected { color: #ef4444; }
+  </style>
+</head>
+<body>
+  <div class="card header-card">
+    <h1>⚡ Deriv Scalper</h1>
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <span id="status" class="disconnected">🔴 Disconnected</span>
+      <span id="time" style="font-size: 12px; color: #64748b;"></span>
+    </div>
+  </div>
 
+  <div id="auth-section" class="card">
+    <h2>Connect to Deriv</h2>
+    <input type="password" id="token" placeholder="Paste your Deriv API token...">
+    <button onclick="connectDeriv()">🔗 Connect Deriv</button>
+  </div>
+
+  <div id="app-section" style="display: none;">
+    <div class="card">
+      <h2>Account</h2>
+      <div class="grid">
+        <div class="stat">
+          <div class="stat-label">Balance</div>
+          <div class="stat-value" id="balance">$0.00</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">P&L</div>
+          <div class="stat-value" id="pnl">$0.00</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Select Instrument</h2>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+        <button onclick="setInstrument('Volatility 100')" id="btn-vol100">Volatility 100</button>
+        <button onclick="setInstrument('Step Index')" id="btn-step">Step Index</button>
+        <button onclick="setInstrument('Volatility 75')" id="btn-vol75">Volatility 75</button>
+        <button onclick="setInstrument('Boom 300')" id="btn-boom">Boom 300</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 id="instrument-name">Volatility 100 Indicators</h2>
+      <div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+          <span>RSI (14)</span>
+          <span id="rsi" class="amber">—</span>
+        </div>
+        <div class="indicator-bar">
+          <div id="rsi-bar" class="indicator-fill" style="width: 50%;"></div>
+        </div>
+      </div>
+      <div>
+        <span>Volume Surge: </span>
+        <span id="volume" class="red">No</span>
+      </div>
+    </div>
+
+    <div id="trade-section" class="card" style="display: none; background: #1f2937;">
+      <h2 style="color: #10b981;">📈 Active Trade</h2>
+      <div class="grid">
+        <div class="stat">
+          <div class="stat-label">Entry</div>
+          <div class="stat-value" id="entry-price">-</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Type</div>
+          <div class="stat-value" id="trade-type">-</div>
+        </div>
+      </div>
+      <button class="stop" onclick="closeTrade()">❌ Close Trade</button>
+    </div>
+
+    <button id="scalp-btn" onclick="toggleScalp()" style="background: #10b981; font-size: 16px; padding: 16px; margin-bottom: 16px;">▶️ Start Scalping</button>
+
+    <div class="card">
+      <h2>Recent Trades</h2>
+      <div id="trades" style="max-height: 200px; overflow-y: auto;">
+        <div class="trade-item" style="color: #64748b;">No trades yet</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <span id="status-bar">Disconnected • RSI + Volume Scalper</span>
+  </div>
+
+  <script>
+    let state = {
+      isConnected: false,
+      isScalping: false,
+      balance: 0,
+      pnl: 0,
+      activeInstrument: 'Volatility 100',
+      activeTrade: null,
+      trades: [],
+      candles: {},
+      indicators: {},
+    };
+
+    const derivIndices = {
+      'Volatility 100': '1',
+      'Volatility 75': '2',
+      'Volatility 50': '3',
+      'Step Index': '42',
+      'Boom 300': '13512',
+      'Crash 300': '13513',
+    };
+
+    let ws = null;
+
+    function connectDeriv() {
+      const token = document.getElementById('token').value;
+      if (!token) {
+        alert('Please paste your API token');
+        return;
+      }
+
+      try {
+        ws = new WebSocket('wss://ws.derivws.com/websockets/v3');
+        
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ authorize: token }));
+        };
+
+        ws.onmessage = (e) => {
+          const data = JSON.parse(e.data);
+          
+          if (data.authorize) {
+            state.isConnected = true;
+            updateUI();
+          }
+          
+          if (data.balance) {
+            state.balance = data.balance.balance || 0;
+            updateUI();
+          }
+
+          if (data.candles) {
+            if (!state.candles[state.activeInstrument]) {
+              state.candles[state.activeInstrument] = [];
+            }
+            state.candles[state.activeInstrument] = [
+              data.candles,
+              ...state.candles[state.activeInstrument]
+            ].slice(0, 50);
+          }
+        };
+
+        ws.onerror = (e) => {
+          alert('Connection error. Check your token.');
+          state.isConnected = false;
+          updateUI();
+        };
+
+        ws.onclose = () => {
+          state.isConnected = false;
+          updateUI();
+        };
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    }
+
+    function calculateRSI(candles, period = 14) {
+      if (!candles || candles.length < period + 1) return null;
+      
+      let gains = 0, losses = 0;
+      for (let i = 0; i < period; i++) {
+        const change = candles[i].close - candles[i + 1].close;
+        if (change > 0) gains += change;
+        else losses += Math.abs(change);
+      }
+      
+      const avgGain = gains / period;
+      const avgLoss = losses / period;
+      const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+      return 100 - (100 / (1 + rs));
+    }
+
+    function generateSignals() {
+      const candles = state.candles[state.activeInstrument];
+      if (!candles || candles.length < 20) return;
+
+      const rsi = calculateRSI(candles);
+      if (!rsi) return;
+
+      const recentVols = candles.slice(1, 11).map(c => c.tick_volume || 0);
+      const avgVol = recentVols.reduce((a, b) => a + b, 0) / recentVols.length;
+      const currentVol = candles[0].tick_volume || 0;
+      const volumeSurge = currentVol > avgVol * 1.5;
+
+      state.indicators[state.activeInstrument] = { rsi, volumeSurge };
+      updateIndicators();
+
+      if (state.isScalping && !state.activeTrade) {
+        if (rsi < 30 && volumeSurge) {
+          state.activeTrade = {
+            type: 'BUY',
+            entry: candles[0].close,
+            time: Date.now(),
+          };
+          updateUI();
+        } else if (rsi > 70 && volumeSurge) {
+          state.activeTrade = {
+            type: 'SELL',
+            entry: candles[0].close,
+            time: Date.now(),
+          };
+          updateUI();
+        }
+      }
+    }
+
+    function updateIndicators() {
+      const ind = state.indicators[state.activeInstrument] || {};
+      const rsi = ind.rsi;
+      
+      document.getElementById('rsi').textContent = rsi ? rsi.toFixed(1) : '—';
+      document.getElementById('volume').textContent = ind.volumeSurge ? '✅ YES' : '❌ No';
+      document.getElementById('volume').className = ind.volumeSurge ? 'green' : 'red';
+
+      if (rsi) {
+        const percent = Math.min(100, rsi);
+        document.getElementById('rsi-bar').style.width = percent + '%';
+        if (rsi > 70) document.getElementById('rsi-bar').style.background = '#ef4444';
+        else if (rsi < 30) document.getElementById('rsi-bar').style.background = '#10b981';
+        else document.getElementById('rsi-bar').style.background = '#06b6d4';
+      }
+    }
+
+    function closeTrade() {
+      if (state.activeTrade) {
+        const candles = state.candles[state.activeInstrument];
+        const exit = candles?.[0]?.close || state.activeTrade.entry;
+        const pnl = state.activeTrade.type === 'BUY' 
+          ? exit - state.activeTrade.entry
+          : state.activeTrade.entry - exit;
+
+        state.trades.unshift({
+          type: state.activeTrade.type,
+          entry: state.activeTrade.entry.toFixed(4),
+          exit: exit.toFixed(4),
+          pnl: pnl.toFixed(4),
+        });
+
+        state.pnl += pnl;
+        state.activeTrade = null;
+        updateUI();
+      }
+    }
+
+    function toggleScalp() {
+      if (!state.isConnected) {
+        alert('Connect first!');
+        return;
+      }
+      state.isScalping = !state.isScalping;
+      updateUI();
+    }
+
+    function setInstrument(inst) {
+      state.activeInstrument = inst;
+      document.querySelectorAll('button[id^="btn-"]').forEach(b => b.style.opacity = '0.5');
+      document.getElementById('btn-' + inst.toLowerCase().replace(' ', '')).style.opacity = '1';
+      document.getElementById('instrument-name').textContent = inst + ' Indicators';
+      updateIndicators();
+    }
+
+    function updateUI() {
+      document.getElementById('auth-section').style.display = state.isConnected ? 'none' : 'block';
+      document.getElementById('app-section').style.display = state.isConnected ? 'block' : 'none';
+
+      const statusEl = document.getElementById('status');
+      const statusBar = document.getElementById('status-bar');
+      if (state.isConnected) {
+        statusEl.textContent = '🟢 Connected';
+        statusEl.className = 'connected';
+        statusBar.textContent = '✓ Connected to Deriv • RSI + Volume Scalper';
+      } else {
+        statusEl.textContent = '🔴 Disconnected';
+        statusEl.className = 'disconnected';
+        statusBar.textContent = 'Disconnected • RSI + Volume Scalper';
+      }
+
+      document.getElementById('balance').textContent = '$' + state.balance.toFixed(2);
+      document.getElementById('pnl').textContent = '$' + state.pnl.toFixed(4);
+      if (state.pnl > 0) document.getElementById('pnl').className = 'stat-value green';
+      else if (state.pnl < 0) document.getElementById('pnl').className = 'stat-value red';
+      else document.getElementById('pnl').className = 'stat-value';
+
+      const btn = document.getElementById('scalp-btn');
+      if (state.isScalping) {
+        btn.textContent = '⏸️ Stop Scalping';
+        btn.className = 'stop';
+      } else {
+        btn.textContent = '▶️ Start Scalping';
+        btn.style.background = '#10b981';
+      }
+
+      if (state.activeTrade) {
+        document.getElementById('trade-section').style.display = 'block';
+        document.getElementById('entry-price').textContent = state.activeTrade.entry.toFixed(4);
+        document.getElementById('trade-type').textContent = state.activeTrade.type;
+      } else {
+        document.getElementById('trade-section').style.display = 'none';
+      }
+
+      const tradesHtml = state.trades.length === 0
+        ? '<div class="trade-item" style="color: #64748b;">No trades yet</div>'
+        : state.trades.map(t => `
+          <div class="trade-item">
+            <span>${t.type}</span>
+            <span>${t.entry} → ${t.exit}</span>
+            <span class="${parseFloat(t.pnl) > 0 ? 'green' : 'red'}">${parseFloat(t.pnl) > 0 ? '+' : ''}${t.pnl}</span>
+          </div>
+        `).join('');
+      document.getElementById('trades').innerHTML = tradesHtml;
+    }
+
+    setInterval(() => {
+      document.getElementById('time').textContent = new Date().toLocaleTimeString();
+    }, 1000);
+
+    setInterval(() => {
+      if (state.isConnected) generateSignals();
+    }, 1000);
+
+    updateUI();
+    setInstrument('Volatility 100');
+  </script>
+</body>
+</html>
