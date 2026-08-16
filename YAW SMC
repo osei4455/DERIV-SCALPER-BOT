@@ -1,0 +1,18 @@
+# Open terminal/cmd in your project folder
+cd deriv-scalper-bot
+
+# Initialize git
+git init
+
+# Add all files
+git add .
+
+# Commit
+git commit -m "Initial commit - Deriv scalper bot"
+
+# Add GitHub as remote (replace YOUR_USERNAME)
+git remote add origin https://github.com/YOUR_USERNAME/deriv-scalper-bot.git
+
+# Push to GitHub
+git branch -M main
+git push -u origin main
